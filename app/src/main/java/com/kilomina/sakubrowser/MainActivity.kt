@@ -6,6 +6,8 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -25,6 +27,8 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -148,44 +152,133 @@ class MainActivity : Activity() {
 
 
     private fun showBrowserMenu() {
-        val actions = arrayOf(
-            "Beranda",
-            "Tab baru",
-            "Daftar tab (${tabs.size})",
-            "Kembali",
-            "Maju",
-            "Bookmark halaman ini",
-            "Bookmark tersimpan",
-            "Riwayat",
-            "Download manager",
-            "Cari di halaman",
-            "Mode desktop",
-            "Pengaturan DNS",
-            "Muat ulang halaman",
-            "Hapus data penjelajahan"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Saku Browser")
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> activeTab?.view?.let { loadHome(it) }
-                    1 -> createTab(homeUrl)
-                    2 -> showTabsDialog()
-                    3 -> activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
-                    4 -> activeTab?.view?.let { if (it.canGoForward()) it.goForward() }
-                    5 -> addBookmark()
-                    6 -> showBookmarks()
-                    7 -> showHistory()
-                    8 -> showDownloads()
-                    9 -> findInPage()
-                    10 -> toggleDesktopSite()
-                    11 -> showDnsDialog()
-                    12 -> activeTab?.view?.reload()
-                    13 -> clearBrowsingData()
+        val night = isNightMode()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 14, 18, 18)
+            setBackgroundColor(if (night) Color.rgb(24, 28, 36) else Color.rgb(239, 243, 249))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(8, 4, 4, 12)
+        }
+        val heading = TextView(this).apply {
+            text = "Saku Browser"
+            textSize = 23f
+            setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        header.addView(heading, LinearLayout.LayoutParams(0, 52, 1f))
+        val close = TextView(this).apply {
+            text = "×"
+            textSize = 30f
+            gravity = Gravity.CENTER
+            setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
+            setOnClickListener { menuDialog.dismiss() }
+        }
+        header.addView(close, LinearLayout.LayoutParams(48, 48))
+        panel.addView(header)
+
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        fun tile(label: String, symbol: String, action: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = "$symbol   $label"
+                textSize = 15f
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(16, 0, 12, 0)
+                setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+                background = GradientDrawable().apply {
+                    setColor(if (night) Color.rgb(43, 49, 60) else Color.WHITE)
+                    cornerRadius = 15f
+                }
+                setOnClickListener {
+                    menuDialog.dismiss()
+                    action()
                 }
             }
-            .setNegativeButton("Tutup", null)
-            .show()
+        }
+        fun addPair(left: Pair<String, () -> Unit>, right: Pair<String, () -> Unit>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val a = tile(left.first, left.first.substringBefore(" ").take(1), left.second)
+            val b = tile(right.first, right.first.substringBefore(" ").take(1), right.second)
+            row.addView(a, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(0, 0, 5, 0) })
+            row.addView(b, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(5, 0, 0, 0) })
+            content.addView(row, LinearLayout.LayoutParams(-1, 64))
+        }
+        addPair("Tab baru" to { createTab(homeUrl) }, "Daftar tab" to { showTabsDialog() })
+        addPair("Bookmark" to { showBookmarks() }, "Riwayat" to { showHistory() })
+        addPair("Download" to { showDownloads() }, "Cari halaman" to { findInPage() })
+        addPair("Mode desktop" to { toggleDesktopSite() }, "Pengaturan DNS" to { showDnsDialog() })
+        addPair("Muat ulang" to { activeTab?.view?.reload() }, "Hapus data" to { clearBrowsingData() })
+        addPair("Beranda" to { activeTab?.view?.let { loadHome(it) } }, "Kembali" to {
+            activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
+        })
+
+        val nightRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 0, 12, 0)
+            background = GradientDrawable().apply {
+                setColor(if (night) Color.rgb(43, 49, 60) else Color.WHITE)
+                cornerRadius = 15f
+            }
+        }
+        val nightLabel = TextView(this).apply {
+            text = "☾   Mode malam"
+            textSize = 15f
+            setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+        }
+        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 58, 1f))
+        val nightSwitch = Switch(this).apply {
+            isChecked = night
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("night_mode", checked).apply()
+                applyThemeToTabs()
+                menuDialog.dismiss()
+                Toast.makeText(this@MainActivity, if (checked) "Mode malam aktif" else "Mode terang aktif", Toast.LENGTH_SHORT).show()
+            }
+        }
+        nightRow.addView(nightSwitch)
+        content.addView(nightRow, LinearLayout.LayoutParams(-1, 58))
+        scroll.addView(content)
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = TextView(this).apply {
+            text = "Privasi  •  Bantuan  •  Pengaturan"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(4, 16, 4, 4)
+            setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
+        }
+        panel.addView(footer)
+
+        menuDialog = AlertDialog.Builder(this).setView(panel).create()
+        menuDialog.show()
+    }
+
+    private lateinit var menuDialog: AlertDialog
+
+    private fun isNightMode(): Boolean = prefs.getBoolean("night_mode", false)
+
+    private fun applyThemeToTabs() {
+        val night = isNightMode()
+        tabs.forEach { tab ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tab.view.settings.forceDark = if (night) {
+                    android.webkit.WebSettings.FORCE_DARK_ON
+                } else {
+                    android.webkit.WebSettings.FORCE_DARK_OFF
+                }
+            }
+            if (tab.view.url?.startsWith("https://saku.local/") == true) {
+                loadHome(tab.view)
+            } else {
+                tab.view.reload()
+            }
+        }
     }
 
     private fun showTabsDialog() {
@@ -267,7 +360,8 @@ class MainActivity : Activity() {
     }
 
     private fun loadHome(web: WebView) {
-        web.loadDataWithBaseURL("https://saku.local/", HOME_HTML, "text/html", "UTF-8", null)
+        val html = if (isNightMode()) HOME_HTML.replace("<body>", "<body class='dark'>") else HOME_HTML
+        web.loadDataWithBaseURL("https://saku.local/", html, "text/html", "UTF-8", null)
     }
 
     private fun configureWebView(tab: BrowserTab) {
@@ -629,6 +723,7 @@ class MainActivity : Activity() {
 <!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fff;color:#202124;font-family:Roboto,Arial,sans-serif}
+body.dark{background:#12151b;color:#e8eaed}body.dark form{border-color:#50555e}body.dark input{color:#e8eaed}body.dark h3,body.dark a{color:#e8eaed}body.dark .ico{background:#292f39}body.dark .foot{color:#9aa0a6}
 main{max-width:560px;margin:auto;padding:64px 22px 28px}.brand{text-align:center;font-size:34px;font-weight:700;letter-spacing:-1px;margin:25px 0 32px}
 .brand b:nth-child(1){color:#4285f4}.brand b:nth-child(2){color:#ea4335}.brand b:nth-child(3){color:#fbbc05}.brand b:nth-child(4){color:#34a853}
 form{display:flex;align-items:center;border:1px solid #dadce0;border-radius:28px;padding:0 16px;height:54px}
