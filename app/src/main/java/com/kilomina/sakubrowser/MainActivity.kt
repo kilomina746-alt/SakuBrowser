@@ -11,7 +11,6 @@ import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -153,20 +152,22 @@ class MainActivity : Activity() {
 
     private fun showBrowserMenu() {
         val night = isNightMode()
+        val pageBg = if (night) Color.rgb(24, 28, 36) else Color.rgb(239, 243, 249)
+        val tileBg = if (night) Color.rgb(43, 49, 60) else Color.WHITE
+        val textColor = if (night) Color.WHITE else Color.rgb(32, 33, 36)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 14, 18, 18)
-            setBackgroundColor(if (night) Color.rgb(24, 28, 36) else Color.rgb(239, 243, 249))
+            setPadding(18, 12, 18, 14)
+            setBackgroundColor(pageBg)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(8, 4, 4, 12)
         }
         val heading = TextView(this).apply {
             text = "Saku Browser"
             textSize = 23f
-            setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+            setTextColor(textColor)
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
         header.addView(heading, LinearLayout.LayoutParams(0, 52, 1f))
@@ -174,89 +175,141 @@ class MainActivity : Activity() {
             text = "×"
             textSize = 30f
             gravity = Gravity.CENTER
-            setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
-            setOnClickListener { menuDialog.dismiss() }
+            setTextColor(textColor)
         }
-        header.addView(close, LinearLayout.LayoutParams(48, 48))
+        header.addView(close, LinearLayout.LayoutParams(44, 48))
         panel.addView(header)
 
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun iconFor(label: String): String = when (label) {
+            "Tab baru" -> "＋"
+            "Daftar tab" -> "▣"
+            "Bookmark" -> "☆"
+            "Riwayat" -> "◷"
+            "Download" -> "↓"
+            "Cari halaman" -> "⌕"
+            "Mode desktop" -> "▤"
+            "Muat ulang" -> "↻"
+            "Hapus data" -> "⌫"
+            "Beranda" -> "⌂"
+            "Kembali" -> "‹"
+            else -> "•"
         }
-        fun tile(label: String, symbol: String, action: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = "$symbol   $label"
-                textSize = 15f
+        fun tile(label: String, action: () -> Unit): LinearLayout {
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(16, 0, 12, 0)
-                setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+                setPadding(14, 0, 10, 0)
                 background = GradientDrawable().apply {
-                    setColor(if (night) Color.rgb(43, 49, 60) else Color.WHITE)
-                    cornerRadius = 15f
+                    setColor(tileBg)
+                    cornerRadius = 16f
                 }
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
                     menuDialog.dismiss()
                     action()
                 }
             }
+            val symbol = TextView(this).apply {
+                text = iconFor(label)
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(if (night) Color.rgb(190, 205, 255) else Color.rgb(70, 95, 145))
+            }
+            item.addView(symbol, LinearLayout.LayoutParams(34, -1))
+            val title = TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(textColor)
+                setPadding(8, 0, 0, 0)
+            }
+            item.addView(title, LinearLayout.LayoutParams(0, -1, 1f))
+            return item
         }
         fun addPair(left: Pair<String, () -> Unit>, right: Pair<String, () -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val a = tile(left.first, left.first.substringBefore(" ").take(1), left.second)
-            val b = tile(right.first, right.first.substringBefore(" ").take(1), right.second)
-            row.addView(a, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(0, 0, 5, 0) })
-            row.addView(b, LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(5, 0, 0, 0) })
-            content.addView(row, LinearLayout.LayoutParams(-1, 64))
+            row.addView(tile(left.first, left.second), LinearLayout.LayoutParams(0, 58, 1f).apply {
+                setMargins(0, 0, 5, 7)
+            })
+            row.addView(tile(right.first, right.second), LinearLayout.LayoutParams(0, 58, 1f).apply {
+                setMargins(5, 0, 0, 7)
+            })
+            content.addView(row)
         }
         addPair("Tab baru" to { createTab(homeUrl) }, "Daftar tab" to { showTabsDialog() })
         addPair("Bookmark" to { showBookmarks() }, "Riwayat" to { showHistory() })
         addPair("Download" to { showDownloads() }, "Cari halaman" to { findInPage() })
-        addPair("Mode desktop" to { toggleDesktopSite() }, "Pengaturan DNS" to { showDnsDialog() })
-        addPair("Muat ulang" to { activeTab?.view?.reload() }, "Hapus data" to { clearBrowsingData() })
+        addPair("Mode desktop" to { toggleDesktopSite() }, "Muat ulang" to { activeTab?.view?.reload() })
         addPair("Beranda" to { activeTab?.view?.let { loadHome(it) } }, "Kembali" to {
             activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
         })
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(14, 0, 12, 0)
+            background = GradientDrawable().apply {
+                setColor(tileBg)
+                cornerRadius = 16f
+            }
+            val label = TextView(this@MainActivity).apply {
+                text = "⌫   Hapus data penjelajahan"
+                textSize = 14f
+                setTextColor(textColor)
+            }
+            addView(label, LinearLayout.LayoutParams(0, 54, 1f))
+            setOnClickListener {
+                menuDialog.dismiss()
+                clearBrowsingData()
+            }
+        }, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 0, 0, 7) })
 
         val nightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(16, 0, 12, 0)
+            setPadding(14, 0, 12, 0)
             background = GradientDrawable().apply {
-                setColor(if (night) Color.rgb(43, 49, 60) else Color.WHITE)
-                cornerRadius = 15f
+                setColor(tileBg)
+                cornerRadius = 16f
             }
         }
         val nightLabel = TextView(this).apply {
             text = "☾   Mode malam"
-            textSize = 15f
-            setTextColor(if (night) Color.WHITE else Color.rgb(32, 33, 36))
+            textSize = 14f
+            setTextColor(textColor)
         }
-        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 58, 1f))
+        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 56, 1f))
         val nightSwitch = Switch(this).apply {
             isChecked = night
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("night_mode", checked).apply()
                 applyThemeToTabs()
                 menuDialog.dismiss()
-                Toast.makeText(this@MainActivity, if (checked) "Mode malam aktif" else "Mode terang aktif", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity,
+                    if (checked) "Mode malam aktif" else "Mode terang aktif",
+                    Toast.LENGTH_SHORT).show()
             }
         }
         nightRow.addView(nightSwitch)
-        content.addView(nightRow, LinearLayout.LayoutParams(-1, 58))
-        scroll.addView(content)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.density * 380).toInt()))
+        content.addView(nightRow)
+        panel.addView(content)
+
         val footer = TextView(this).apply {
             text = "Privasi  •  Bantuan  •  Pengaturan"
             textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(4, 16, 4, 4)
+            setPadding(4, 14, 4, 2)
             setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
         }
         panel.addView(footer)
-
         menuDialog = AlertDialog.Builder(this).setView(panel).create()
+        close.setOnClickListener { menuDialog.dismiss() }
+        menuDialog.setOnShowListener {
+            val width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
+            menuDialog.window?.setLayout(width, -2)
+        }
         menuDialog.show()
+        menuDialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
     }
 
     private lateinit var menuDialog: AlertDialog
@@ -406,6 +459,37 @@ class MainActivity : Activity() {
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 tab.title = title?.take(28)?.ifBlank { "Tab baru" } ?: "Tab baru"
                 refreshTabStrip()
+            }
+        }
+        web.setOnLongClickListener {
+            val hit = web.hitTestResult
+            val mediaType = hit.type
+            val isImage = mediaType == WebView.HitTestResult.IMAGE_TYPE ||
+                mediaType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ||
+                mediaType == WebView.HitTestResult.IMAGE_ANCHOR_TYPE
+            val isVideo = mediaType == WebView.HitTestResult.VIDEO_TYPE ||
+                mediaType == WebView.HitTestResult.SRC_VIDEO_ANCHOR_TYPE
+            val mediaUrl = hit.extra
+            if ((isImage || isVideo) && !mediaUrl.isNullOrBlank()) {
+                val safeUrl = mediaUrl.substringBefore("#")
+                val scheme = Uri.parse(safeUrl).scheme?.lowercase(Locale.US)
+                if (scheme == "http" || scheme == "https") {
+                    val kind = if (isImage) "gambar" else "video"
+                    AlertDialog.Builder(this)
+                        .setTitle("Unduh $kind?")
+                        .setMessage("Simpan $kind ini ke folder Download?")
+                        .setPositiveButton("Download") { _, _ ->
+                            startDownload(safeUrl, web.settings.userAgentString, "", if (isImage) "image/*" else "video/*")
+                        }
+                        .setNeutralButton("Buka") { _, _ -> web.loadUrl(safeUrl) }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                } else {
+                    Toast.makeText(this, "Media ini tidak menyediakan tautan unduhan langsung.", Toast.LENGTH_SHORT).show()
+                }
+                true
+            } else {
+                false
             }
         }
         web.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
@@ -645,72 +729,6 @@ class MainActivity : Activity() {
                 "Hapus dari daftar" -> { downloads.remove(row.id); showDownloads() }
             }
         }.setNegativeButton("Tutup", null).show()
-    }
-
-    private fun showDnsDialog() {
-        val saved = prefs.getString("dns_host", "") ?: ""
-        val field = EditText(this).apply {
-            hint = "Contoh: dns.google"
-            setText(saved)
-            setSingleLine(true)
-            setPadding(24, 16, 24, 16)
-        }
-        val note = TextView(this).apply {
-            text = "Hostname DNS hanya disimpan oleh Saku Browser. Android tidak mengizinkan aplikasi biasa mengubah Private DNS sistem secara otomatis. Setelah menyimpan, buka Setelan Android lalu pilih DNS Pribadi dan masukkan hostname ini."
-            textSize = 13f
-            setPadding(4, 12, 4, 4)
-        }
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(20, 4, 20, 0)
-            addView(field)
-            addView(note)
-        }
-        val dialog = AlertDialog.Builder(this).setTitle("Pengaturan DNS").setView(layout)
-            .setPositiveButton("Simpan", null)
-            .setNeutralButton("Buka Setelan DNS", null)
-            .setNegativeButton("Tutup", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val host = field.text.toString().trim()
-                val valid = host.isEmpty() || (host.length <= 253 &&
-                    host.matches(Regex("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) && !host.contains(".."))
-                if (!valid) field.error = "Hostname tidak valid, contoh dns.google"
-                else {
-                    prefs.edit().putString("dns_host", host).apply()
-                    Toast.makeText(this, "Hostname DNS disimpan", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                }
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                val host = field.text.toString().trim()
-                val valid = host.isEmpty() || (host.length <= 253 &&
-                    host.matches(Regex("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) && !host.contains(".."))
-                if (!valid) {
-                    field.error = "Hostname tidak valid terlebih dahulu"
-                } else {
-                    prefs.edit().putString("dns_host", host).apply()
-                    dialog.dismiss()
-                    openPrivateDnsSettings()
-                }
-            }
-        }
-        dialog.show()
-    }
-
-    private fun openPrivateDnsSettings() {
-        val intents = listOf(
-            Intent("android.settings.PRIVATE_DNS_SETTINGS"),
-            Intent(Settings.ACTION_WIRELESS_SETTINGS),
-            Intent(Settings.ACTION_SETTINGS)
-        )
-        for (intent in intents) {
-            try {
-                startActivity(intent)
-                return
-            } catch (_: Exception) { }
-        }
-        Toast.makeText(this, "Buka Setelan Android > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Deprecated in Android 13; retained for compatibility")
