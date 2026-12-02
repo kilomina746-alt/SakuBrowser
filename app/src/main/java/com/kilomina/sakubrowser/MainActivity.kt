@@ -157,8 +157,11 @@ class MainActivity : Activity() {
         val textColor = if (night) Color.WHITE else Color.rgb(32, 33, 36)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 14)
-            setBackgroundColor(pageBg)
+            setPadding(20, 18, 20, 18)
+            background = GradientDrawable().apply {
+                setColor(pageBg)
+                cornerRadius = 28f
+            }
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -166,18 +169,18 @@ class MainActivity : Activity() {
         }
         val heading = TextView(this).apply {
             text = "Saku Browser"
-            textSize = 23f
+            textSize = 26f
             setTextColor(textColor)
             setTypeface(null, android.graphics.Typeface.BOLD)
         }
-        header.addView(heading, LinearLayout.LayoutParams(0, 52, 1f))
+        header.addView(heading, LinearLayout.LayoutParams(0, 66, 1f))
         val close = TextView(this).apply {
             text = "×"
             textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(textColor)
         }
-        header.addView(close, LinearLayout.LayoutParams(44, 48))
+        header.addView(close, LinearLayout.LayoutParams(52, 58))
         panel.addView(header)
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -213,23 +216,23 @@ class MainActivity : Activity() {
             }
             val symbol = TextView(this).apply {
                 text = iconFor(label)
-                textSize = 23f
+                textSize = 27f
                 gravity = Gravity.CENTER
                 setTextColor(if (night) Color.rgb(190, 205, 255) else Color.rgb(70, 95, 145))
             }
-            item.addView(symbol, LinearLayout.LayoutParams(34, -1))
+            item.addView(symbol, LinearLayout.LayoutParams(42, -1))
             val title = TextView(this).apply {
                 text = label
-                textSize = 14f
+                textSize = 16f
                 setTextColor(textColor)
-                setPadding(8, 0, 0, 0)
+                setPadding(10, 0, 0, 0)
             }
             item.addView(title, LinearLayout.LayoutParams(0, -1, 1f))
             return item
         }
         fun addPair(left: Pair<String, () -> Unit>, right: Pair<String, () -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(tile(left.first, left.second), LinearLayout.LayoutParams(0, 58, 1f).apply {
+            row.addView(tile(left.first, left.second), LinearLayout.LayoutParams(0, 72, 1f).apply {
                 setMargins(0, 0, 5, 7)
             })
             row.addView(tile(right.first, right.second), LinearLayout.LayoutParams(0, 58, 1f).apply {
@@ -254,15 +257,15 @@ class MainActivity : Activity() {
             }
             val label = TextView(this@MainActivity).apply {
                 text = "⌫   Hapus data penjelajahan"
-                textSize = 14f
+                textSize = 16f
                 setTextColor(textColor)
             }
-            addView(label, LinearLayout.LayoutParams(0, 54, 1f))
+            addView(label, LinearLayout.LayoutParams(0, 66, 1f))
             setOnClickListener {
                 menuDialog.dismiss()
                 clearBrowsingData()
             }
-        }, LinearLayout.LayoutParams(-1, 58).apply { setMargins(0, 0, 0, 7) })
+        }, LinearLayout.LayoutParams(-1, 70).apply { setMargins(0, 0, 0, 9) })
 
         val nightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -275,10 +278,10 @@ class MainActivity : Activity() {
         }
         val nightLabel = TextView(this).apply {
             text = "☾   Mode malam"
-            textSize = 14f
+            textSize = 16f
             setTextColor(textColor)
         }
-        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 56, 1f))
+        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 66, 1f))
         val nightSwitch = Switch(this).apply {
             isChecked = night
             setOnCheckedChangeListener { _, checked ->
@@ -296,20 +299,22 @@ class MainActivity : Activity() {
 
         val footer = TextView(this).apply {
             text = "Privasi  •  Bantuan  •  Pengaturan"
-            textSize = 12f
+            textSize = 14f
             gravity = Gravity.CENTER
-            setPadding(4, 14, 4, 2)
+            setPadding(4, 18, 4, 6)
             setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
         }
         panel.addView(footer)
         menuDialog = AlertDialog.Builder(this).setView(panel).create()
         close.setOnClickListener { menuDialog.dismiss() }
         menuDialog.setOnShowListener {
-            val width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
+            val width = (resources.displayMetrics.widthPixels * 0.94f).toInt()
+            menuDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
             menuDialog.window?.setLayout(width, -2)
         }
         menuDialog.show()
-        menuDialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.92f).toInt(), -2)
+        menuDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        menuDialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), -2)
     }
 
     private lateinit var menuDialog: AlertDialog
