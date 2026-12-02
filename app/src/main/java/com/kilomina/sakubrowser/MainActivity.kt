@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -21,23 +20,39 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
 
 class MainActivity : Activity() {
-    private lateinit var web: WebView
+    private data class BrowserTab(val id: Int, val view: WebView, var title: String = "Tab baru")
+    private data class Bookmark(val title: String, val url: String)
+
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
+    private lateinit var tabStrip: LinearLayout
+    private lateinit var webContainer: FrameLayout
     private lateinit var downloads: DownloadManager
+    private val tabs = mutableListOf<BrowserTab>()
+    private var activeTabId = 0
+    private var nextTabId = 1
     private val prefs by lazy { getSharedPreferences("browser_settings", Context.MODE_PRIVATE) }
+    private val homeUrl = "https://www.google.com"
+
+    private val activeTab: BrowserTab?
+        get() = tabs.firstOrNull { it.id == activeTabId }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         downloads = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
         buildInterface()
-        web.loadUrl("https://www.google.com")
+        createTab(homeUrl)
     }
 
     private fun buildInterface() {
@@ -45,106 +60,63 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.WHITE)
         }
-
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(10, 10, 10, 6)
+            setPadding(8, 8, 8, 4)
             setBackgroundColor(Color.rgb(246, 248, 252))
         }
-
         address = EditText(this).apply {
             hint = "Cari atau masukkan alamat"
             setSingleLine(true)
             textSize = 14f
-            setPadding(14, 4, 14, 4)
+            setPadding(12, 4, 12, 4)
             setBackgroundColor(Color.WHITE)
             imeOptions = EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
-                    navigate(text.toString())
-                    true
+                    navigate(text.toString()); true
                 } else false
             }
         }
-        top.addView(address, LinearLayout.LayoutParams(0, 48, 1f))
+        top.addView(address, LinearLayout.LayoutParams(0, 46, 1f))
         top.addView(makeButton("GO") { navigate(address.text.toString()) })
         root.addView(top)
 
+        tabStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6, 2, 6, 2)
+        }
+        val tabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabStrip)
+            setBackgroundColor(Color.rgb(239, 243, 249))
+        }
+        root.addView(tabScroll, LinearLayout.LayoutParams(-1, 42))
+
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progress = 0
             visibility = View.GONE
         }
         root.addView(progress, LinearLayout.LayoutParams(-1, 3))
-
-        web = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.loadsImagesAutomatically = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = true
-            settings.setSupportZoom(true)
-            settings.builtInZoomControls = true
-            settings.displayZoomControls = false
-
-            webViewClient = object : WebViewClient() {
-                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
-                    address.setText(url ?: "")
-                    this@MainActivity.progress.visibility = View.VISIBLE
-                    this@MainActivity.progress.progress = 5
-                }
-
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    address.setText(url ?: "")
-                    this@MainActivity.progress.visibility = View.GONE
-                }
-            }
-
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    this@MainActivity.progress.progress = newProgress
-                    this@MainActivity.progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
-                }
-            }
-
-            setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                try {
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                    val request = DownloadManager.Request(Uri.parse(url)).apply {
-                        setTitle(fileName)
-                        setDescription("Mengunduh melalui Saku Browser")
-                        setMimeType(mimeType)
-                        addRequestHeader("User-Agent", userAgent)
-                        CookieManager.getInstance().getCookie(url)?.let {
-                            addRequestHeader("Cookie", it)
-                        }
-                        setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                        setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                        setAllowedOverMetered(true)
-                        setAllowedOverRoaming(false)
-                    }
-                    val id = downloads.enqueue(request)
-                    Toast.makeText(this@MainActivity, "Download dimulai (#$id)", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Gagal memulai download: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            })
-        }
-        root.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        webContainer = FrameLayout(this)
+        root.addView(webContainer, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(4, 6, 4, 6)
+            setPadding(2, 4, 2, 4)
             setBackgroundColor(Color.rgb(246, 248, 252))
         }
-        bottom.addView(makeButton("‹") { if (web.canGoBack()) web.goBack() })
-        bottom.addView(makeButton("›") { if (web.canGoForward()) web.goForward() })
-        bottom.addView(makeButton("⌂") { web.loadUrl("https://www.google.com") })
-        bottom.addView(makeButton("↻") { web.reload() })
+        bottom.addView(makeButton("‹") { activeTab?.view?.let { if (it.canGoBack()) it.goBack() } })
+        bottom.addView(makeButton("›") { activeTab?.view?.let { if (it.canGoForward()) it.goForward() } })
+        bottom.addView(makeButton("⌂") { activeTab?.view?.loadUrl(homeUrl) })
+        bottom.addView(makeButton("★") { addBookmark() })
+        bottom.addView(makeButton("★≡") { showBookmarks() })
         bottom.addView(makeButton("↓") { showDownloads() })
         bottom.addView(makeButton("DNS") { showDnsDialog() })
+        bottom.addView(makeButton("+") { createTab(homeUrl) })
         root.addView(bottom)
         setContentView(root)
     }
@@ -152,11 +124,123 @@ class MainActivity : Activity() {
     private fun makeButton(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            textSize = 12f
+            textSize = 11f
             isAllCaps = false
-            setPadding(8, 2, 8, 2)
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(5, 1, 5, 1)
             setOnClickListener { action() }
         }
+
+    private fun createTab(url: String? = null) {
+        val id = nextTabId++
+        val web = WebView(this)
+        val tab = BrowserTab(id, web)
+        tabs.add(tab)
+        configureWebView(tab)
+        switchTab(id)
+        if (!url.isNullOrBlank()) web.loadUrl(url)
+    }
+
+    private fun configureWebView(tab: BrowserTab) {
+        val web = tab.view
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.settings.loadsImagesAutomatically = true
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = true
+        web.settings.setSupportZoom(true)
+        web.settings.builtInZoomControls = true
+        web.settings.displayZoomControls = false
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                if (activeTabId == tab.id) {
+                    address.setText(url ?: "")
+                    progress.visibility = View.VISIBLE
+                    progress.progress = 5
+                }
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (activeTabId == tab.id) {
+                    address.setText(url ?: "")
+                    progress.visibility = View.GONE
+                }
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, value: Int) {
+                if (activeTabId == tab.id) {
+                    progress.progress = value
+                    progress.visibility = if (value >= 100) View.GONE else View.VISIBLE
+                }
+            }
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                tab.title = title?.take(28)?.ifBlank { "Tab baru" } ?: "Tab baru"
+                refreshTabStrip()
+            }
+        }
+        web.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
+            startDownload(url, userAgent, disposition, mimeType)
+        })
+    }
+
+    private fun switchTab(id: Int) {
+        val selected = tabs.firstOrNull { it.id == id } ?: return
+        activeTabId = id
+        (selected.view.parent as? android.view.ViewGroup)?.removeView(selected.view)
+        webContainer.removeAllViews()
+        webContainer.addView(selected.view, FrameLayout.LayoutParams(-1, -1))
+        address.setText(selected.view.url ?: "")
+        refreshTabStrip()
+    }
+
+    private fun closeTab(id: Int) {
+        val index = tabs.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val wasActive = activeTabId == id
+        tabs[index].view.stopLoading()
+        tabs[index].view.destroy()
+        tabs.removeAt(index)
+        if (tabs.isEmpty()) {
+            createTab(homeUrl)
+        } else if (wasActive) {
+            switchTab(tabs[(index - 1).coerceAtLeast(0)].id)
+        } else refreshTabStrip()
+    }
+
+    private fun refreshTabStrip() {
+        tabStrip.removeAllViews()
+        tabs.forEach { tab ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(4, 0, 4, 0)
+                setBackgroundColor(if (tab.id == activeTabId) Color.WHITE else Color.rgb(225, 231, 240))
+            }
+            val title = TextView(this).apply {
+                text = tab.title
+                textSize = 12f
+                maxWidth = 150
+                setPadding(8, 8, 4, 8)
+                setOnClickListener { switchTab(tab.id) }
+            }
+            val close = TextView(this).apply {
+                text = " × "
+                textSize = 16f
+                setOnClickListener { closeTab(tab.id) }
+            }
+            item.addView(title)
+            item.addView(close)
+            tabStrip.addView(item, LinearLayout.LayoutParams(-2, -1).apply { setMargins(3, 2, 3, 2) })
+        }
+        val add = TextView(this).apply {
+            text = "  +  "
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setOnClickListener { createTab(homeUrl) }
+        }
+        tabStrip.addView(add, LinearLayout.LayoutParams(-2, -1))
+    }
 
     private fun navigate(raw: String) {
         val input = raw.trim()
@@ -167,45 +251,171 @@ class MainActivity : Activity() {
                 "https://www.google.com/search?q=" + Uri.encode(input)
             else -> "https://$input"
         }
-        web.loadUrl(target)
+        activeTab?.view?.loadUrl(target)
+    }
+
+    private fun readBookmarks(): MutableList<Bookmark> {
+        val result = mutableListOf<Bookmark>()
+        val json = prefs.getString("bookmarks", "[]") ?: "[]"
+        try {
+            val array = JSONArray(json)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                result.add(Bookmark(item.optString("title", "Situs"), item.optString("url", "")))
+            }
+        } catch (_: Exception) { }
+        return result
+    }
+
+    private fun saveBookmarks(items: List<Bookmark>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().put("title", item.title).put("url", item.url))
+        }
+        prefs.edit().putString("bookmarks", array.toString()).apply()
+    }
+
+    private fun addBookmark() {
+        val web = activeTab?.view ?: return
+        val url = web.url ?: return
+        val title = web.title?.ifBlank { url } ?: url
+        val items = readBookmarks()
+        if (items.any { it.url == url }) {
+            Toast.makeText(this, "Bookmark sudah tersimpan", Toast.LENGTH_SHORT).show()
+            return
+        }
+        items.add(Bookmark(title, url))
+        saveBookmarks(items)
+        Toast.makeText(this, "Bookmark disimpan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showBookmarks() {
+        val items = readBookmarks()
+        if (items.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Bookmark")
+                .setMessage("Belum ada situs tersimpan. Tekan ★ untuk menyimpan halaman.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val labels = items.map { it.title }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Bookmark")
+            .setItems(labels) { _, which -> activeTab?.view?.loadUrl(items[which].url) }
+            .setNeutralButton("Kelola") { _, _ -> manageBookmarks(items) }
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun manageBookmarks(items: List<Bookmark>) {
+        if (items.isEmpty()) return
+        AlertDialog.Builder(this).setTitle("Hapus bookmark")
+            .setItems(items.map { "Hapus: " + it.title }.toTypedArray()) { _, which ->
+                val updated = items.toMutableList()
+                updated.removeAt(which)
+                saveBookmarks(updated)
+                Toast.makeText(this, "Bookmark dihapus", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun startDownload(url: String, userAgent: String, disposition: String, mimeType: String) {
+        try {
+            val fileName = URLUtil.guessFileName(url, disposition, mimeType)
+            val request = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle(fileName)
+                setDescription("Mengunduh melalui Saku Browser")
+                setMimeType(mimeType)
+                addRequestHeader("User-Agent", userAgent)
+                CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(false)
+            }
+            val id = downloads.enqueue(request)
+            Toast.makeText(this, "Download dimulai (#$id)", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal memulai download: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private data class DownloadRow(val id: Long, val title: String, val status: Int, val downloaded: Long, val total: Long)
+
+    private fun getDownloadRows(): List<DownloadRow> {
+        val rows = mutableListOf<DownloadRow>()
+        val cursor = downloads.query(DownloadManager.Query())
+        cursor?.use {
+            while (it.moveToNext()) {
+                fun number(column: String): Long {
+                    val index = it.getColumnIndex(column)
+                    return if (index >= 0) it.getLong(index) else 0L
+                }
+                val titleIndex = it.getColumnIndex(DownloadManager.COLUMN_TITLE)
+                val title = if (titleIndex >= 0) it.getString(titleIndex) ?: "File" else "File"
+                rows.add(DownloadRow(number(DownloadManager.COLUMN_ID), title,
+                    number(DownloadManager.COLUMN_STATUS).toInt(),
+                    number(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
+                    number(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)))
+            }
+        }
+        return rows
+    }
+
+    private fun downloadStatus(row: DownloadRow): String {
+        val state = when (row.status) {
+            DownloadManager.STATUS_SUCCESSFUL -> "Selesai"
+            DownloadManager.STATUS_RUNNING -> "Berjalan"
+            DownloadManager.STATUS_PENDING -> "Menunggu"
+            DownloadManager.STATUS_PAUSED -> "Dijeda"
+            DownloadManager.STATUS_FAILED -> "Gagal"
+            else -> "Tidak diketahui"
+        }
+        val size = if (row.total > 0) {
+            val percent = (row.downloaded * 100 / row.total).coerceIn(0, 100)
+            "$percent% • ${formatBytes(row.downloaded)} / ${formatBytes(row.total)}"
+        } else formatBytes(row.downloaded)
+        return "$state • $size"
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes < 1024) return "$bytes B"
+        val kb = bytes / 1024.0
+        if (kb < 1024) return String.format(Locale.US, "%.1f KB", kb)
+        return String.format(Locale.US, "%.1f MB", kb / 1024)
     }
 
     private fun showDownloads() {
-        val cursor = downloads.query(DownloadManager.Query())
-        val rows = mutableListOf<String>()
-        if (cursor != null) {
-            val titleCol = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
-            val statusCol = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-            val idCol = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
-            while (cursor.moveToNext()) {
-                val title = if (titleCol >= 0) cursor.getString(titleCol) else "File"
-                val status = if (statusCol >= 0) cursor.getInt(statusCol) else -1
-                val id = if (idCol >= 0) cursor.getLong(idCol) else 0L
-                val statusText = when (status) {
-                    DownloadManager.STATUS_SUCCESSFUL -> "Selesai"
-                    DownloadManager.STATUS_RUNNING -> "Berjalan"
-                    DownloadManager.STATUS_PENDING -> "Menunggu"
-                    DownloadManager.STATUS_PAUSED -> "Dijeda"
-                    DownloadManager.STATUS_FAILED -> "Gagal"
-                    else -> "Status tidak diketahui"
-                }
-                rows.add("$title — $statusText (ID $id)")
-            }
-            cursor.close()
+        val rows = getDownloadRows()
+        if (rows.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Download manager")
+                .setMessage("Belum ada file yang diunduh.")
+                .setPositiveButton("OK", null).show()
+            return
         }
-        val content = if (rows.isEmpty()) "Belum ada download." else rows.joinToString("\n")
-        AlertDialog.Builder(this)
-            .setTitle("Download")
-            .setMessage(content)
-            .setPositiveButton("OK", null)
-            .setNeutralButton("Buka folder Download") { _, _ ->
-                try {
-                    startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Buka folder Download dari aplikasi File", Toast.LENGTH_SHORT).show()
+        val labels = rows.map { "${it.title}\n${downloadStatus(it)}" }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Download manager")
+            .setItems(labels) { _, which -> showDownloadActions(rows[which]) }
+            .setNeutralButton("Muat ulang", null)
+            .setNegativeButton("Tutup", null).show()
+    }
+
+    private fun showDownloadActions(row: DownloadRow) {
+        val options = mutableListOf<String>()
+        if (row.status == DownloadManager.STATUS_SUCCESSFUL) options.add("Buka file")
+        if (row.status == DownloadManager.STATUS_RUNNING || row.status == DownloadManager.STATUS_PENDING ||
+            row.status == DownloadManager.STATUS_PAUSED) options.add("Batalkan download")
+        options.add("Hapus dari daftar")
+        AlertDialog.Builder(this).setTitle(row.title).setItems(options.toTypedArray()) { _, which ->
+            when (options[which]) {
+                "Buka file" -> {
+                    try { startActivity(downloads.getUriForDownloadedFile(row.id)?.let {
+                        Intent(Intent.ACTION_VIEW).setDataAndType(it, contentResolver.getType(it))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    } ?: Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) } catch (_: Exception) {
+                        Toast.makeText(this, "Tidak ada aplikasi untuk membuka file", Toast.LENGTH_SHORT).show()
+                    }
                 }
+                "Batalkan download" -> { downloads.remove(row.id); showDownloads() }
+                "Hapus dari daftar" -> { downloads.remove(row.id); showDownloads() }
             }
-            .show()
+        }.setNegativeButton("Tutup", null).show()
     }
 
     private fun showDnsDialog() {
@@ -214,41 +424,48 @@ class MainActivity : Activity() {
             hint = "Contoh: dns.google"
             setText(saved)
             setSingleLine(true)
-            setPadding(28, 18, 28, 18)
+            setPadding(24, 16, 24, 16)
+        }
+        val note = TextView(this).apply {
+            text = "Private DNS di Android harus diaktifkan melalui Setelan sistem. Masukkan hostname penyedia DNS, misalnya dns.google atau one.one.one.one. Aplikasi tidak mengubah DNS sistem secara diam-diam."
+            textSize = 13f
+            setPadding(4, 12, 4, 4)
         }
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20, 4, 20, 0)
             addView(field)
-            addView(TextView(this@MainActivity).apply {
-                text = "Android membatasi aplikasi pihak ketiga untuk mengubah DNS sistem secara diam-diam. Simpan nama host di sini, lalu buka pengaturan Private DNS dan masukkan host tersebut secara manual. Contoh: dns.google atau one.one.one.one."
-                textSize = 13f
-                setPadding(4, 14, 4, 4)
-            })
+            addView(note)
         }
-        AlertDialog.Builder(this)
-            .setTitle("Pengaturan DNS")
-            .setView(layout)
-            .setPositiveButton("Simpan & buka pengaturan") { _, _ ->
+        AlertDialog.Builder(this).setTitle("Pengaturan DNS").setView(layout)
+            .setPositiveButton("Simpan & buka setelan") { _, _ ->
                 val host = field.text.toString().trim()
-                prefs.edit().putString("dns_host", host).apply()
-                try {
-                    startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Buka Setelan Android > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
+                if (host.isNotEmpty() && (host.contains(" ") || !host.contains("."))) {
+                    Toast.makeText(this, "Hostname DNS tidak valid", Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString("dns_host", host).apply()
+                    try { startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS")) }
+                    catch (_: Exception) {
+                        Toast.makeText(this, "Buka Setelan > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-            .setNegativeButton("Batal", null)
-            .show()
+            .setNeutralButton("Hapus DNS tersimpan") { _, _ ->
+                prefs.edit().remove("dns_host").apply()
+                Toast.makeText(this, "Hostname DNS tersimpan dihapus", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Batal", null).show()
     }
 
-    @Deprecated("Deprecated in Android 13; retained for compatibility with older devices")
+    @Deprecated("Deprecated in Android 13; retained for compatibility")
     override fun onBackPressed() {
-        if (::web.isInitialized && web.canGoBack()) web.goBack() else super.onBackPressed()
+        val web = activeTab?.view
+        if (web != null && web.canGoBack()) web.goBack() else super.onBackPressed()
     }
 
     override fun onDestroy() {
-        if (::web.isInitialized) web.destroy()
+        tabs.forEach { it.view.stopLoading(); it.view.destroy() }
+        tabs.clear()
         super.onDestroy()
     }
 }
