@@ -93,7 +93,7 @@ class MainActivity : Activity() {
             addView(tabStrip)
             setBackgroundColor(Color.rgb(239, 243, 249))
         }
-        root.addView(tabScroll, LinearLayout.LayoutParams(-1, 42))
+        root.addView(tabScroll, LinearLayout.LayoutParams(-1, 48))
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -117,7 +117,13 @@ class MainActivity : Activity() {
         bottom.addView(makeButton("↓") { showDownloads() })
         bottom.addView(makeButton("DNS") { showDnsDialog() })
         bottom.addView(makeButton("+") { createTab(homeUrl) })
-        root.addView(bottom)
+        val bottomScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            fillViewport = true
+            addView(bottom)
+            setBackgroundColor(Color.rgb(246, 248, 252))
+        }
+        root.addView(bottomScroll, LinearLayout.LayoutParams(-1, 54))
         setContentView(root)
     }
 
@@ -126,9 +132,11 @@ class MainActivity : Activity() {
             text = label
             textSize = 11f
             isAllCaps = false
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(5, 1, 5, 1)
+            minWidth = 44
+            minimumWidth = 44
+            minHeight = 44
+            minimumHeight = 44
+            setPadding(6, 2, 6, 2)
             setOnClickListener { action() }
         }
 
@@ -231,7 +239,7 @@ class MainActivity : Activity() {
             }
             item.addView(title)
             item.addView(close)
-            tabStrip.addView(item, LinearLayout.LayoutParams(-2, -1).apply { setMargins(3, 2, 3, 2) })
+            tabStrip.addView(item, LinearLayout.LayoutParams(-2, 42).apply { setMargins(3, 2, 3, 2) })
         }
         val add = TextView(this).apply {
             text = "  +  "
@@ -239,7 +247,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setOnClickListener { createTab(homeUrl) }
         }
-        tabStrip.addView(add, LinearLayout.LayoutParams(-2, -1))
+        tabStrip.addView(add, LinearLayout.LayoutParams(-2, 42))
     }
 
     private fun navigate(raw: String) {
@@ -427,7 +435,7 @@ class MainActivity : Activity() {
             setPadding(24, 16, 24, 16)
         }
         val note = TextView(this).apply {
-            text = "Private DNS di Android harus diaktifkan melalui Setelan sistem. Masukkan hostname penyedia DNS, misalnya dns.google atau one.one.one.one. Aplikasi tidak mengubah DNS sistem secara diam-diam."
+            text = "Hostname DNS hanya disimpan oleh Saku Browser. Android tidak mengizinkan aplikasi biasa mengubah Private DNS sistem secara otomatis. Setelah menyimpan, buka Setelan Android lalu pilih DNS Pribadi dan masukkan hostname ini."
             textSize = 13f
             setPadding(4, 12, 4, 4)
         }
@@ -437,24 +445,51 @@ class MainActivity : Activity() {
             addView(field)
             addView(note)
         }
-        AlertDialog.Builder(this).setTitle("Pengaturan DNS").setView(layout)
-            .setPositiveButton("Simpan & buka setelan") { _, _ ->
+        val dialog = AlertDialog.Builder(this).setTitle("Pengaturan DNS").setView(layout)
+            .setPositiveButton("Simpan", null)
+            .setNeutralButton("Buka Setelan DNS", null)
+            .setNegativeButton("Tutup", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val host = field.text.toString().trim()
-                if (host.isNotEmpty() && (host.contains(" ") || !host.contains("."))) {
-                    Toast.makeText(this, "Hostname DNS tidak valid", Toast.LENGTH_SHORT).show()
-                } else {
+                val valid = host.isEmpty() || (host.length <= 253 &&
+                    host.matches(Regex("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) && !host.contains(".."))
+                if (!valid) field.error = "Hostname tidak valid, contoh dns.google"
+                else {
                     prefs.edit().putString("dns_host", host).apply()
-                    try { startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS")) }
-                    catch (_: Exception) {
-                        Toast.makeText(this, "Buka Setelan > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
-                    }
+                    Toast.makeText(this, "Hostname DNS disimpan", Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
                 }
             }
-            .setNeutralButton("Hapus DNS tersimpan") { _, _ ->
-                prefs.edit().remove("dns_host").apply()
-                Toast.makeText(this, "Hostname DNS tersimpan dihapus", Toast.LENGTH_SHORT).show()
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val host = field.text.toString().trim()
+                val valid = host.isEmpty() || (host.length <= 253 &&
+                    host.matches(Regex("(?i)^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) && !host.contains(".."))
+                if (!valid) {
+                    field.error = "Hostname tidak valid terlebih dahulu"
+                } else {
+                    prefs.edit().putString("dns_host", host).apply()
+                    dialog.dismiss()
+                    openPrivateDnsSettings()
+                }
             }
-            .setNegativeButton("Batal", null).show()
+        }
+        dialog.show()
+    }
+
+    private fun openPrivateDnsSettings() {
+        val intents = listOf(
+            Intent("android.settings.PRIVATE_DNS_SETTINGS"),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) { }
+        }
+        Toast.makeText(this, "Buka Setelan Android > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
     }
 
     @Deprecated("Deprecated in Android 13; retained for compatibility")
