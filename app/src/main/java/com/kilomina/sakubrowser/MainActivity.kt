@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -119,7 +120,6 @@ class MainActivity : Activity() {
         bottom.addView(makeButton("+") { createTab(homeUrl) })
         val bottomScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            fillViewport = true
             addView(bottom)
             setBackgroundColor(Color.rgb(246, 248, 252))
         }
