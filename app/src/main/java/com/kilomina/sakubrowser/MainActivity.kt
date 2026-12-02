@@ -464,12 +464,15 @@ class MainActivity : Activity() {
         web.setOnLongClickListener {
             val hit = web.hitTestResult
             val mediaType = hit.type
+            val mediaUrl = hit.extra
             val isImage = mediaType == WebView.HitTestResult.IMAGE_TYPE ||
                 mediaType == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ||
                 mediaType == WebView.HitTestResult.IMAGE_ANCHOR_TYPE
-            val isVideo = mediaType == WebView.HitTestResult.VIDEO_TYPE ||
-                mediaType == WebView.HitTestResult.SRC_VIDEO_ANCHOR_TYPE
-            val mediaUrl = hit.extra
+            // Android WebView HitTestResult has no VIDEO_TYPE constants.
+            // Detect common direct video-file links through the supported anchor type instead.
+            val videoUrl = mediaUrl?.substringBefore("#")?.lowercase(Locale.US).orEmpty()
+            val isVideo = mediaType == WebView.HitTestResult.SRC_ANCHOR_TYPE &&
+                Regex("""\.(mp4|webm|m4v|3gp|mov)(\?.*)?$""").containsMatchIn(videoUrl)
             if ((isImage || isVideo) && !mediaUrl.isNullOrBlank()) {
                 val safeUrl = mediaUrl.substringBefore("#")
                 val scheme = Uri.parse(safeUrl).scheme?.lowercase(Locale.US)
