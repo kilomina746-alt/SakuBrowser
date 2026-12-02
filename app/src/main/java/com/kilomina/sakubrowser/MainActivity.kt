@@ -245,7 +245,7 @@ class MainActivity : Activity() {
         nightRow.addView(nightSwitch)
         content.addView(nightRow, LinearLayout.LayoutParams(-1, 58))
         scroll.addView(content)
-        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, (resources.displayMetrics.density * 380).toInt()))
         val footer = TextView(this).apply {
             text = "Privasi  •  Bantuan  •  Pengaturan"
             textSize = 12f
@@ -374,6 +374,13 @@ class MainActivity : Activity() {
         web.settings.setSupportZoom(true)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            web.settings.forceDark = if (isNightMode()) {
+                android.webkit.WebSettings.FORCE_DARK_ON
+            } else {
+                android.webkit.WebSettings.FORCE_DARK_OFF
+            }
+        }
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (activeTabId == tab.id) {
