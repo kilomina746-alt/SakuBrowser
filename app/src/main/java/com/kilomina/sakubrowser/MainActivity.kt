@@ -94,7 +94,8 @@ class MainActivity : Activity() {
             addView(tabStrip)
             setBackgroundColor(Color.rgb(239, 243, 249))
         }
-        root.addView(tabScroll, LinearLayout.LayoutParams(-1, 48))
+        tabScroll.visibility = View.GONE
+        root.addView(tabScroll, LinearLayout.LayoutParams(-1, 0))
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -104,26 +105,21 @@ class MainActivity : Activity() {
         webContainer = FrameLayout(this)
         root.addView(webContainer, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val bottom = LinearLayout(this).apply {
+        val menuBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(2, 4, 2, 4)
-            setBackgroundColor(Color.rgb(246, 248, 252))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(8, 4, 12, 4)
+            setBackgroundColor(Color.WHITE)
         }
-        bottom.addView(makeButton("‹") { activeTab?.view?.let { if (it.canGoBack()) it.goBack() } })
-        bottom.addView(makeButton("›") { activeTab?.view?.let { if (it.canGoForward()) it.goForward() } })
-        bottom.addView(makeButton("⌂") { activeTab?.view?.let { loadHome(it) } })
-        bottom.addView(makeButton("★") { addBookmark() })
-        bottom.addView(makeButton("★≡") { showBookmarks() })
-        bottom.addView(makeButton("↓") { showDownloads() })
-        bottom.addView(makeButton("DNS") { showDnsDialog() })
-        bottom.addView(makeButton("+") { createTab(homeUrl) })
-        val bottomScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(bottom)
-            setBackgroundColor(Color.rgb(246, 248, 252))
+        val homeMenu = makeButton("⌂") { showBrowserMenu() }.apply {
+            textSize = 24f
+            minWidth = 52
+            minimumWidth = 52
+            contentDescription = "Beranda dan semua menu"
+            setBackgroundColor(Color.TRANSPARENT)
         }
-        root.addView(bottomScroll, LinearLayout.LayoutParams(-1, 54))
+        menuBar.addView(homeMenu, LinearLayout.LayoutParams(56, 48))
+        root.addView(menuBar, LinearLayout.LayoutParams(-1, 52))
         setContentView(root)
     }
 
@@ -150,6 +146,125 @@ class MainActivity : Activity() {
         if (url == homeUrl || url.isNullOrBlank()) loadHome(web) else web.loadUrl(url)
     }
 
+
+    private fun showBrowserMenu() {
+        val actions = arrayOf(
+            "Beranda",
+            "Tab baru",
+            "Daftar tab (${tabs.size})",
+            "Kembali",
+            "Maju",
+            "Bookmark halaman ini",
+            "Bookmark tersimpan",
+            "Riwayat",
+            "Download manager",
+            "Cari di halaman",
+            "Mode desktop",
+            "Pengaturan DNS",
+            "Muat ulang halaman",
+            "Hapus data penjelajahan"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Saku Browser")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> activeTab?.view?.let { loadHome(it) }
+                    1 -> createTab(homeUrl)
+                    2 -> showTabsDialog()
+                    3 -> activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
+                    4 -> activeTab?.view?.let { if (it.canGoForward()) it.goForward() }
+                    5 -> addBookmark()
+                    6 -> showBookmarks()
+                    7 -> showHistory()
+                    8 -> showDownloads()
+                    9 -> findInPage()
+                    10 -> toggleDesktopSite()
+                    11 -> showDnsDialog()
+                    12 -> activeTab?.view?.reload()
+                    13 -> clearBrowsingData()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showTabsDialog() {
+        if (tabs.isEmpty()) return
+        val labels = tabs.mapIndexed { index, tab ->
+            "${index + 1}. ${tab.title}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Daftar tab")
+            .setItems(labels) { _, which -> switchTab(tabs[which].id) }
+            .setPositiveButton("Tab baru") { _, _ -> createTab(homeUrl) }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun findInPage() {
+        val field = EditText(this).apply {
+            hint = "Teks yang ingin dicari"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Cari di halaman")
+            .setView(field)
+            .setPositiveButton("Cari") { _, _ ->
+                activeTab?.view?.findAllAsync(field.text.toString())
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun toggleDesktopSite() {
+        val web = activeTab?.view ?: return
+        val desktopKey = "desktop_${activeTabId}"
+        val desktop = !prefs.getBoolean(desktopKey, false)
+        prefs.edit().putBoolean(desktopKey, desktop).apply()
+        web.settings.userAgentString = if (desktop) {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        } else {
+            WebView(this).settings.userAgentString
+        }
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = desktop
+        web.reload()
+        Toast.makeText(this, if (desktop) "Mode desktop aktif" else "Mode mobile aktif", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearBrowsingData() {
+        AlertDialog.Builder(this)
+            .setTitle("Hapus data penjelajahan")
+            .setMessage("Hapus cache, cookie, dan riwayat WebView?")
+            .setPositiveButton("Hapus") { _, _ ->
+                tabs.forEach {
+                    it.view.clearCache(true)
+                    it.view.clearHistory()
+                    it.view.clearFormData()
+                }
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                Toast.makeText(this, "Data penjelajahan dihapus", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun showHistory() {
+        val history = activeTab?.view?.copyBackForwardList() ?: return
+        if (history.size == 0) {
+            Toast.makeText(this, "Riwayat tab ini masih kosong", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val entries = (0 until history.size).map { history.getItemAtIndex(it) }
+        AlertDialog.Builder(this)
+            .setTitle("Riwayat tab")
+            .setItems(entries.map { it.title ?: it.url }.toTypedArray()) { _, which ->
+                activeTab?.view?.loadUrl(entries[which].url)
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
 
     private fun loadHome(web: WebView) {
         web.loadDataWithBaseURL("https://saku.local/", HOME_HTML, "text/html", "UTF-8", null)
@@ -530,7 +645,7 @@ a:nth-child(2n) .ico{color:#ea4335}a:nth-child(3n) .ico{color:#0f9d58}.foot{text
 <a href="https://www.wikipedia.org"><div class="ico">W</div>Wikipedia</a>
 <a href="https://www.facebook.com"><div class="ico">f</div>Facebook</a>
 <a href="https://www.instagram.com"><div class="ico">◎</div>Instagram</a>
-<a href="https://www.reddit.com"><div class="ico">r</div>Reddit</a>
+<a href="https://x.com"><div class="ico">𝕏</div>X</a>
 <a href="https://news.google.com"><div class="ico">N</div>Berita</a>
 <a href="https://www.bing.com"><div class="ico">B</div>Bing</a>
 </div><div class="foot">Browser ringan • Sederhana • Dapat disesuaikan</div></main></body></html>
