@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         }
         bottom.addView(makeButton("‹") { activeTab?.view?.let { if (it.canGoBack()) it.goBack() } })
         bottom.addView(makeButton("›") { activeTab?.view?.let { if (it.canGoForward()) it.goForward() } })
-        bottom.addView(makeButton("⌂") { activeTab?.view?.loadUrl(homeUrl) })
+        bottom.addView(makeButton("⌂") { activeTab?.view?.let { loadHome(it) } })
         bottom.addView(makeButton("★") { addBookmark() })
         bottom.addView(makeButton("★≡") { showBookmarks() })
         bottom.addView(makeButton("↓") { showDownloads() })
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         (selected.view.parent as? android.view.ViewGroup)?.removeView(selected.view)
         webContainer.removeAllViews()
         webContainer.addView(selected.view, FrameLayout.LayoutParams(-1, -1))
-        address.setText(selected.view.url ?: "")
+        address.setText(if (selected.view.url?.startsWith("https://saku.local/") == true) "" else (selected.view.url ?: ""))
         refreshTabStrip()
     }
 
