@@ -44,7 +44,7 @@ class MainActivity : Activity() {
     private var activeTabId = 0
     private var nextTabId = 1
     private val prefs by lazy { getSharedPreferences("browser_settings", Context.MODE_PRIVATE) }
-    private val homeUrl = "https://www.google.com"
+    private val homeUrl = "https://saku.local/home"
 
     private val activeTab: BrowserTab?
         get() = tabs.firstOrNull { it.id == activeTabId }
@@ -147,7 +147,12 @@ class MainActivity : Activity() {
         tabs.add(tab)
         configureWebView(tab)
         switchTab(id)
-        if (!url.isNullOrBlank()) web.loadUrl(url)
+        if (url == homeUrl || url.isNullOrBlank()) loadHome(web) else web.loadUrl(url)
+    }
+
+
+    private fun loadHome(web: WebView) {
+        web.loadDataWithBaseURL("https://saku.local/", HOME_HTML, "text/html", "UTF-8", null)
     }
 
     private fun configureWebView(tab: BrowserTab) {
@@ -163,14 +168,14 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 if (activeTabId == tab.id) {
-                    address.setText(url ?: "")
+                    address.setText(if (url?.startsWith("https://saku.local/") == true) "" else (url ?: ""))
                     progress.visibility = View.VISIBLE
                     progress.progress = 5
                 }
             }
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (activeTabId == tab.id) {
-                    address.setText(url ?: "")
+                    address.setText(if (url?.startsWith("https://saku.local/") == true) "" else (url ?: ""))
                     progress.visibility = View.GONE
                 }
             }
@@ -503,4 +508,33 @@ class MainActivity : Activity() {
         tabs.clear()
         super.onDestroy()
     }
+
+    companion object {
+        private val HOME_HTML = """
+<!doctype html><html lang="id"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#202124;font-family:Roboto,Arial,sans-serif}
+main{max-width:560px;margin:auto;padding:64px 22px 28px}.brand{text-align:center;font-size:34px;font-weight:700;letter-spacing:-1px;margin:25px 0 32px}
+.brand b:nth-child(1){color:#4285f4}.brand b:nth-child(2){color:#ea4335}.brand b:nth-child(3){color:#fbbc05}.brand b:nth-child(4){color:#34a853}
+form{display:flex;align-items:center;border:1px solid #dadce0;border-radius:28px;padding:0 16px;height:54px}
+input{border:0;outline:0;flex:1;min-width:0;font-size:16px;background:transparent;color:#202124}button{border:0;background:transparent;font-size:22px;color:#5f6368}
+h3{font-size:14px;font-weight:400;color:#5f6368;margin:34px 2px 18px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 8px}
+a{text-decoration:none;color:#303134;text-align:center;font-size:12px}.ico{width:48px;height:48px;border-radius:17px;background:#f1f3f4;margin:0 auto 8px;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:600;color:#4285f4}
+a:nth-child(2n) .ico{color:#ea4335}a:nth-child(3n) .ico{color:#0f9d58}.foot{text-align:center;color:#9aa0a6;font-size:12px;margin-top:38px}
+</style></head><body><main>
+<div class="brand"><b>S</b><b>a</b><b>k</b><b>u</b> Browser</div>
+<form action="https://www.google.com/search" method="get"><input name="q" type="search" placeholder="Cari di web atau masukkan alamat"><button type="submit">⌕</button></form>
+<h3>Akses cepat</h3><div class="grid">
+<a href="https://www.google.com"><div class="ico">G</div>Google</a>
+<a href="https://www.youtube.com"><div class="ico">▶</div>YouTube</a>
+<a href="https://www.wikipedia.org"><div class="ico">W</div>Wikipedia</a>
+<a href="https://www.facebook.com"><div class="ico">f</div>Facebook</a>
+<a href="https://www.instagram.com"><div class="ico">◎</div>Instagram</a>
+<a href="https://www.reddit.com"><div class="ico">r</div>Reddit</a>
+<a href="https://news.google.com"><div class="ico">N</div>Berita</a>
+<a href="https://www.bing.com"><div class="ico">B</div>Bing</a>
+</div><div class="foot">Browser ringan • Sederhana • Dapat disesuaikan</div></main></body></html>
+        """.trimIndent()
+    }
+
 }
