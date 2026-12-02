@@ -115,7 +115,7 @@ class MainActivity : Activity() {
             setPadding(8, 4, 12, 4)
             setBackgroundColor(Color.WHITE)
         }
-        val homeMenu = makeButton("⌂") { showBrowserMenu() }.apply {
+        val homeMenu = makeButton("🏠") { showBrowserMenu() }.apply {
             textSize = 24f
             minWidth = 52
             minimumWidth = 52
