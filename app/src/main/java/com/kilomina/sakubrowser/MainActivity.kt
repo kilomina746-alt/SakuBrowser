@@ -55,7 +55,7 @@ class MainActivity : Activity() {
 
         address = EditText(this).apply {
             hint = "Cari atau masukkan alamat"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setPadding(14, 4, 14, 4)
             setBackgroundColor(Color.WHITE)
@@ -91,20 +91,20 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     address.setText(url ?: "")
-                    progress.visibility = View.VISIBLE
-                    progress.progress = 5
+                    this@MainActivity.progress.visibility = View.VISIBLE
+                    this@MainActivity.progress.progress = 5
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     address.setText(url ?: "")
-                    progress.visibility = View.GONE
+                    this@MainActivity.progress.visibility = View.GONE
                 }
             }
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progress.progress = newProgress
-                    progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+                    this@MainActivity.progress.progress = newProgress
+                    this@MainActivity.progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
                 }
             }
 
@@ -233,7 +233,7 @@ class MainActivity : Activity() {
                 val host = field.text.toString().trim()
                 prefs.edit().putString("dns_host", host).apply()
                 try {
-                    startActivity(Intent(Settings.ACTION_PRIVATE_DNS_SETTINGS))
+                    startActivity(Intent("android.settings.PRIVATE_DNS_SETTINGS"))
                 } catch (_: Exception) {
                     Toast.makeText(this, "Buka Setelan Android > Jaringan > DNS Pribadi", Toast.LENGTH_LONG).show()
                 }
