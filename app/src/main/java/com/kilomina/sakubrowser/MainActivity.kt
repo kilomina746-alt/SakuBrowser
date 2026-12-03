@@ -289,7 +289,7 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
