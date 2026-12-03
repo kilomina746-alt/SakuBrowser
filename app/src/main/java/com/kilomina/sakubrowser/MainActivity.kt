@@ -155,12 +155,14 @@ class MainActivity : Activity() {
         val pageBg = if (night) Color.rgb(24, 28, 36) else Color.rgb(239, 243, 249)
         val tileBg = if (night) Color.rgb(43, 49, 60) else Color.WHITE
         val textColor = if (night) Color.WHITE else Color.rgb(32, 33, 36)
+        fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 18)
+            setPadding(dp(16), dp(14), dp(16), dp(12))
             background = GradientDrawable().apply {
                 setColor(pageBg)
-                cornerRadius = 28f
+                cornerRadius = dp(24).toFloat()
             }
         }
         val header = LinearLayout(this).apply {
@@ -169,18 +171,20 @@ class MainActivity : Activity() {
         }
         val heading = TextView(this).apply {
             text = "Saku Browser"
-            textSize = 26f
+            textSize = 24f
             setTextColor(textColor)
             setTypeface(null, android.graphics.Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(heading, LinearLayout.LayoutParams(0, 66, 1f))
+        header.addView(heading, LinearLayout.LayoutParams(0, dp(54), 1f))
         val close = TextView(this).apply {
             text = "×"
             textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(textColor)
+            isClickable = true
         }
-        header.addView(close, LinearLayout.LayoutParams(52, 58))
+        header.addView(close, LinearLayout.LayoutParams(dp(48), dp(54)))
         panel.addView(header)
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -193,19 +197,19 @@ class MainActivity : Activity() {
             "Cari halaman" -> "⌕"
             "Mode desktop" -> "▤"
             "Muat ulang" -> "↻"
-            "Hapus data" -> "⌫"
             "Beranda" -> "⌂"
             "Kembali" -> "‹"
+            "Terjemahkan halaman" -> "文"
             else -> "•"
         }
         fun tile(label: String, action: () -> Unit): LinearLayout {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(14, 0, 10, 0)
+                setPadding(dp(12), 0, dp(8), 0)
                 background = GradientDrawable().apply {
                     setColor(tileBg)
-                    cornerRadius = 16f
+                    cornerRadius = dp(13).toFloat()
                 }
                 isClickable = true
                 isFocusable = true
@@ -216,30 +220,34 @@ class MainActivity : Activity() {
             }
             val symbol = TextView(this).apply {
                 text = iconFor(label)
-                textSize = 27f
+                textSize = 23f
                 gravity = Gravity.CENTER
                 setTextColor(if (night) Color.rgb(190, 205, 255) else Color.rgb(70, 95, 145))
             }
-            item.addView(symbol, LinearLayout.LayoutParams(42, -1))
+            item.addView(symbol, LinearLayout.LayoutParams(dp(38), -1))
             val title = TextView(this).apply {
                 text = label
-                textSize = 16f
+                textSize = 15f
                 setTextColor(textColor)
-                setPadding(10, 0, 0, 0)
+                setPadding(dp(7), 0, 0, 0)
+                maxLines = 2
+                gravity = Gravity.CENTER_VERTICAL
             }
             item.addView(title, LinearLayout.LayoutParams(0, -1, 1f))
             return item
         }
         fun addPair(left: Pair<String, () -> Unit>, right: Pair<String, () -> Unit>) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(tile(left.first, left.second), LinearLayout.LayoutParams(0, 72, 1f).apply {
-                setMargins(0, 0, 5, 7)
+            val rowHeight = dp(54)
+            row.addView(tile(left.first, left.second), LinearLayout.LayoutParams(0, rowHeight, 1f).apply {
+                setMargins(0, 0, dp(4), dp(6))
             })
-            row.addView(tile(right.first, right.second), LinearLayout.LayoutParams(0, 58, 1f).apply {
-                setMargins(5, 0, 0, 7)
+            row.addView(tile(right.first, right.second), LinearLayout.LayoutParams(0, rowHeight, 1f).apply {
+                setMargins(dp(4), 0, 0, dp(6))
             })
             content.addView(row)
         }
+
         addPair("Tab baru" to { createTab(homeUrl) }, "Daftar tab" to { showTabsDialog() })
         addPair("Bookmark" to { showBookmarks() }, "Riwayat" to { showHistory() })
         addPair("Download" to { showDownloads() }, "Cari halaman" to { findInPage() })
@@ -247,41 +255,23 @@ class MainActivity : Activity() {
         addPair("Beranda" to { activeTab?.view?.let { loadHome(it) } }, "Kembali" to {
             activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
         })
-        content.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 0, 12, 0)
-            background = GradientDrawable().apply {
-                setColor(tileBg)
-                cornerRadius = 16f
-            }
-            val label = TextView(this@MainActivity).apply {
-                text = "⌫   Hapus data penjelajahan"
-                textSize = 16f
-                setTextColor(textColor)
-            }
-            addView(label, LinearLayout.LayoutParams(0, 66, 1f))
-            setOnClickListener {
-                menuDialog.dismiss()
-                clearBrowsingData()
-            }
-        }, LinearLayout.LayoutParams(-1, 70).apply { setMargins(0, 0, 0, 9) })
+        addPair("Terjemahkan halaman" to { translateCurrentPage() }, "Hapus data" to { clearBrowsingData() })
 
         val nightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(14, 0, 12, 0)
+            setPadding(dp(12), 0, dp(12), 0)
             background = GradientDrawable().apply {
                 setColor(tileBg)
-                cornerRadius = 16f
+                cornerRadius = dp(13).toFloat()
             }
         }
         val nightLabel = TextView(this).apply {
             text = "☾   Mode malam"
-            textSize = 16f
+            textSize = 15f
             setTextColor(textColor)
         }
-        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, 66, 1f))
+        nightRow.addView(nightLabel, LinearLayout.LayoutParams(0, dp(54), 1f))
         val nightSwitch = Switch(this).apply {
             isChecked = night
             setOnCheckedChangeListener { _, checked ->
@@ -295,26 +285,48 @@ class MainActivity : Activity() {
         }
         nightRow.addView(nightSwitch)
         content.addView(nightRow)
-        panel.addView(content)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            addView(content, ScrollView.LayoutParams(-1, -2))
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = TextView(this).apply {
             text = "Privasi  •  Bantuan  •  Pengaturan"
-            textSize = 14f
+            textSize = 12f
             gravity = Gravity.CENTER
-            setPadding(4, 18, 4, 6)
+            setPadding(dp(4), dp(12), dp(4), dp(2))
             setTextColor(if (night) Color.LTGRAY else Color.DKGRAY)
         }
-        panel.addView(footer)
+        panel.addView(footer, LinearLayout.LayoutParams(-1, dp(34)))
+
         menuDialog = AlertDialog.Builder(this).setView(panel).create()
         close.setOnClickListener { menuDialog.dismiss() }
         menuDialog.setOnShowListener {
             val width = (resources.displayMetrics.widthPixels * 0.94f).toInt()
+            val maxHeight = (resources.displayMetrics.heightPixels * 0.78f).toInt()
             menuDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-            menuDialog.window?.setLayout(width, -2)
+            menuDialog.window?.setLayout(width, maxHeight)
         }
         menuDialog.show()
         menuDialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-        menuDialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.94f).toInt(), -2)
+        menuDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.78f).toInt()
+        )
+    }
+
+    private fun translateCurrentPage() {
+        val web = activeTab?.view ?: return
+        val currentUrl = web.url.orEmpty()
+        if (currentUrl.isBlank() || currentUrl.startsWith("https://saku.local/")) {
+            Toast.makeText(this, "Buka halaman web terlebih dahulu untuk diterjemahkan.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val translateUrl = "https://translate.google.com/translate?sl=auto&tl=id&u=${Uri.encode(currentUrl)}"
+        web.loadUrl(translateUrl)
     }
 
     private lateinit var menuDialog: AlertDialog
