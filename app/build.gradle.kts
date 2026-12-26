@@ -9,8 +9,8 @@ android {
 
     defaultConfig {
         applicationId = "com.kilomina.sakubrowser"
-        minSdk = 23
-        targetSdk = 35
+        minSdk = 17
+        targetSdk = 28
         versionCode = 1
         versionName = "1.0"
     }
