@@ -405,8 +405,14 @@ class MainActivity : Activity() {
                     it.view.clearHistory()
                     it.view.clearFormData()
                 }
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
+                val cookieManager = CookieManager.getInstance()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    cookieManager.removeAllCookies(null)
+                    cookieManager.flush()
+                } else {
+                    @Suppress("DEPRECATION")
+                    cookieManager.removeAllCookie()
+                }
                 Toast.makeText(this, "Data penjelajahan dihapus", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Batal", null)
