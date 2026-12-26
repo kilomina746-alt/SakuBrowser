@@ -7,7 +7,7 @@
         android:label="Saku Browser"
         android:icon="@drawable/browser_icon"
         android:roundIcon="@drawable/browser_icon"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:theme="@android:style/Theme.Holo.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
