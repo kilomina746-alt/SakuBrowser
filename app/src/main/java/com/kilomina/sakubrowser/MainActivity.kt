@@ -258,6 +258,7 @@ class MainActivity : Activity() {
             activeTab?.view?.let { if (it.canGoBack()) it.goBack() }
         })
         addPair("Terjemahkan halaman" to { translateCurrentPage() }, "Hapus data" to { clearBrowsingData() })
+        addPair("Mode mesin web" to { showWebEngineModeDialog() }, "Info browser" to { showWebEngineInfo() })
 
         val nightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -442,20 +443,80 @@ class MainActivity : Activity() {
         web.loadDataWithBaseURL("https://saku.local/", html, "text/html", "UTF-8", null)
     }
 
-    private fun configureWebView(tab: BrowserTab) {
-        val web = tab.view
+    private fun isModernWebMode(): Boolean = prefs.getBoolean("modern_web_mode", true)
+
+    private fun showWebEngineModeDialog() {
+        val choices = arrayOf(
+            "Otomatis — gunakan Android System WebView",
+            "Kompatibilitas — gunakan pengaturan mobile standar"
+        )
+        val selected = if (isModernWebMode()) 0 else 1
+        AlertDialog.Builder(this)
+            .setTitle("Mode mesin web")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                val modern = which == 0
+                prefs.edit().putBoolean("modern_web_mode", modern).apply()
+                tabs.forEach { tab ->
+                    configureWebEngineSettings(tab.view, modern)
+                    tab.view.reload()
+                }
+                dialog.dismiss()
+                Toast.makeText(this,
+                    if (modern) "Mode otomatis WebView sistem aktif" else "Mode kompatibilitas aktif",
+                    Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun showWebEngineInfo() {
+        val provider = if (Build.VERSION.SDK_INT >= 26) {
+            try { WebView.getCurrentWebViewPackage()?.let { "${it.packageName} (${it.versionName})" } ?: "Provider sistem tidak diketahui" }
+            catch (_: Exception) { "Provider sistem tidak dapat dibaca" }
+        } else {
+            "Disediakan oleh Android. Versi provider bergantung pada pembaruan sistem perangkat."
+        }
+        val support = if (Build.VERSION.SDK_INT <= 19) {
+            "Perangkat Android lama menggunakan WebView lama. Situs modern tertentu dapat tidak didukung meskipun aplikasi diperbarui."
+        } else {
+            "Saku Browser memakai provider Android System WebView yang tersedia di perangkat. Perbarui Android System WebView melalui toko aplikasi atau pembaruan sistem jika tersedia."
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Informasi mesin web")
+            .setMessage("Android API: ${Build.VERSION.SDK_INT}\nWebView: $provider\n\n$support")
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun configureWebEngineSettings(web: WebView, modern: Boolean) {
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.databaseEnabled = true
         web.settings.loadsImagesAutomatically = true
         web.settings.useWideViewPort = true
         web.settings.loadWithOverviewMode = true
+        web.settings.javaScriptCanOpenWindowsAutomatically = true
+        web.settings.setSupportMultipleWindows(false)
+        web.settings.mediaPlaybackRequiresUserGesture = !modern
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+        if (Build.VERSION.SDK_INT >= 21) {
+            web.settings.mixedContentMode = if (modern) {
+                android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            } else {
+                android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            web.settings.safeBrowsingEnabled = true
+        }
+    }
+
+    private fun configureWebView(tab: BrowserTab) {
+        val web = tab.view
+        configureWebEngineSettings(web, isModernWebMode())
         web.settings.setSupportZoom(true)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
-        web.settings.javaScriptCanOpenWindowsAutomatically = true
-        web.settings.setSupportMultipleWindows(false)
-        web.settings.mediaPlaybackRequiresUserGesture = false
-        web.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             web.settings.forceDark = if (isNightMode()) {
                 android.webkit.WebSettings.FORCE_DARK_ON
