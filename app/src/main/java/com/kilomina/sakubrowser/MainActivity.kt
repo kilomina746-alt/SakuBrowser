@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.net.Uri
+import android.net.http.SslError
 import android.os.Bundle
 import android.os.Environment
 import android.view.Gravity
@@ -20,6 +21,7 @@ import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.SslErrorHandler
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -450,6 +452,10 @@ class MainActivity : Activity() {
         web.settings.setSupportZoom(true)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
+        web.settings.javaScriptCanOpenWindowsAutomatically = true
+        web.settings.setSupportMultipleWindows(false)
+        web.settings.mediaPlaybackRequiresUserGesture = false
+        web.settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             web.settings.forceDark = if (isNightMode()) {
                 android.webkit.WebSettings.FORCE_DARK_ON
@@ -469,6 +475,34 @@ class MainActivity : Activity() {
                 if (activeTabId == tab.id) {
                     address.setText(if (url?.startsWith("https://saku.local/") == true) "" else (url ?: ""))
                     progress.visibility = View.GONE
+                }
+            }
+
+            @Suppress("DEPRECATION")
+            override fun onReceivedError(
+                view: WebView?,
+                errorCode: Int,
+                description: String?,
+                failingUrl: String?
+            ) {
+                if (activeTabId == tab.id && failingUrl?.startsWith("http") == true) {
+                    progress.visibility = View.GONE
+                    showWebLoadError(failingUrl, description ?: "Kesalahan jaringan ($errorCode).")
+                }
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler,
+                error: SslError
+            ) {
+                handler.cancel()
+                if (activeTabId == tab.id) {
+                    progress.visibility = View.GONE
+                    showWebLoadError(
+                        error.url ?: view?.url ?: "Halaman HTTPS",
+                        "Sertifikat keamanan situs tidak dapat diverifikasi. Periksa tanggal dan waktu perangkat. Koneksi tidak dilanjutkan demi keamanan."
+                    )
                 }
             }
         }
@@ -521,6 +555,30 @@ class MainActivity : Activity() {
         web.setDownloadListener(DownloadListener { url, userAgent, disposition, mimeType, _ ->
             startDownload(url, userAgent, disposition, mimeType)
         })
+    }
+
+    private fun showWebLoadError(url: String, reason: String) {
+        if (isFinishing) return
+        val compatibilityNote = if (Build.VERSION.SDK_INT <= 19) {
+            "Perangkat ini memakai mesin WebView lama. Situs modern seperti Google mungkin memerlukan mesin browser yang lebih baru. Jika tersedia, coba buka dengan browser lain yang terpasang."
+        } else {
+            "Periksa koneksi internet, tanggal dan waktu perangkat, lalu coba lagi. Pastikan Android System WebView diperbarui melalui pembaruan sistem yang tersedia."
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Halaman tidak dapat dibuka")
+            .setMessage("$reason\n\n$compatibilityNote")
+            .setPositiveButton("Coba lagi") { _, _ ->
+                activeTab?.view?.loadUrl(url)
+            }
+            .setNeutralButton("Browser lain") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Tidak ada browser lain yang dapat membuka halaman ini.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun switchTab(id: Int) {
