@@ -3,6 +3,7 @@ package com.kilomina.sakubrowser
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.media.AudioManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
 import android.os.Environment
+import android.util.Rational
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -259,6 +261,7 @@ class MainActivity : Activity() {
         })
         addPair("Terjemahkan halaman" to { translateCurrentPage() }, "Hapus data" to { clearBrowsingData() })
         addPair("Mode mesin web" to { showWebEngineModeDialog() }, "Info browser" to { showWebEngineInfo() })
+        addPair("Audio latar" to { showBackgroundAudioDialog() }, "Picture-in-Picture" to { enterPictureInPicture() })
 
         val nightRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -444,6 +447,75 @@ class MainActivity : Activity() {
     }
 
     private fun isModernWebMode(): Boolean = prefs.getBoolean("modern_web_mode", true)
+
+    // 0 = always, 1 = off, 2 = only with headphones or external audio.
+    private fun backgroundAudioMode(): Int = prefs.getInt("background_audio_mode", 0)
+
+    private fun showBackgroundAudioDialog() {
+        val choices = arrayOf("Selalu aktif", "Nonaktif", "Headphone / speaker eksternal")
+        AlertDialog.Builder(this)
+            .setTitle("Putar audio di latar belakang")
+            .setSingleChoiceItems(choices, backgroundAudioMode()) { dialog, which ->
+                prefs.edit().putInt("background_audio_mode", which).apply()
+                dialog.dismiss()
+                Toast.makeText(this, "Pengaturan audio latar disimpan", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hasExternalAudioRoute(): Boolean {
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (audio.isWiredHeadsetOn || audio.isBluetoothA2dpOn) return true
+        if (Build.VERSION.SDK_INT >= 23) {
+            return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { device ->
+                device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    device.type == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    device.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    device.type == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+        }
+        return false
+    }
+
+    private fun shouldKeepBackgroundAudio(): Boolean = when (backgroundAudioMode()) {
+        1 -> false
+        2 -> hasExternalAudioRoute()
+        else -> true
+    }
+
+    private fun enterPictureInPicture() {
+        if (Build.VERSION.SDK_INT < 26) {
+            Toast.makeText(this, "Picture-in-Picture memerlukan Android 8.0 atau lebih baru.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (isInPictureInPictureMode) return
+        try {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(Rational(16, 9))
+                .build()
+            enterPictureInPictureMode(params)
+        } catch (e: Exception) {
+            Toast.makeText(this, "PiP tidak dapat dibuka pada perangkat ini: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onPause() {
+        if (shouldKeepBackgroundAudio()) {
+            tabs.forEach { it.view.onResume() }
+        } else {
+            tabs.forEach { it.view.onPause() }
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        tabs.forEach { it.view.onResume() }
+    }
+
 
     private fun showWebEngineModeDialog() {
         val choices = arrayOf(
