@@ -481,11 +481,24 @@ class MainActivity : Activity() {
         } else {
             "Saku Browser memakai provider Android System WebView yang tersedia di perangkat. Perbarui Android System WebView melalui toko aplikasi atau pembaruan sistem jika tersedia."
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Informasi mesin web")
-            .setMessage("Android API: ${Build.VERSION.SDK_INT}\nWebView: $provider\n\n$support")
+            .setMessage("Android API: ${Build.VERSION.SDK_INT}\nWebView sistem: $provider\n\nMesin WebView tidak dibundel di dalam APK. Android otomatis memakai provider WebView yang dipasang oleh sistem perangkat. Mode otomatis hanya memakai provider tersebut; aplikasi tidak dapat mengganti mesin WebView Android 4.2 dengan Chromium terbaru.\n\n$support")
             .setPositiveButton("OK", null)
-            .show()
+        if (Build.VERSION.SDK_INT >= 21) {
+            dialog.setNeutralButton("Periksa pembaruan") { _, _ ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.webview")))
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.webview")))
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "Toko aplikasi tidak tersedia pada perangkat ini.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun configureWebEngineSettings(web: WebView, modern: Boolean) {
